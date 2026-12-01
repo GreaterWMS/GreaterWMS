@@ -1,40 +1,74 @@
-version: '3.9'
+ 
 networks:
   basic:
+
 services:
   front:
-    # build:
-    #   context: ./
-    #   dockerfile: Dockerfile
-    #   target: front
-    container_name: greaterwms_front
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: front
     image: greaterwms/greaterwms:front
-    restart: always
-    privileged: true
+    container_name: greaterwms_front
+    restart: unless-stopped
     ports:
-      - '8080:8080'
+      - "8080:8080"
     depends_on:
       - backend
     volumes:
       - ./templates:/GreaterWMS/templates:rw
-      - ./web_start.sh:/GreaterWMS/templates/web_start.sh
+      - ./web_start.sh:/GreaterWMS/templates/web_start.sh:ro
+      - greaterwms_front_node_modules:/GreaterWMS/templates/node_modules
     networks:
       - basic
+
   backend:
-    # build:
-    #   context: ./
-    #   dockerfile: Dockerfile
-    #   target: backend
-    container_name: greaterwms_backend
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend
     image: greaterwms/greaterwms:backend
-    restart: always
-    privileged: true
+    container_name: greaterwms_backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
-      - ./:/GreaterWMS/:rw
-      - ./supervisord.conf:/etc/supervisor/supervisord.conf
+      - ./supervisord.conf:/etc/supervisor/supervisord.conf:ro
     ports:
-      - '8008:8008'
+      - "8008:8008"
     environment:
-      PYTHONUNBUFFERED: 1
+      PYTHONUNBUFFERED: "1"
+      DB_ENGINE: ${DB_ENGINE:-postgres}
+      DB_NAME: ${DB_NAME:?DB_NAME is required}
+      DB_USER: ${DB_USER:?DB_USER is required}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      DB_HOST: db
+      DB_PORT: "5432"
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
     networks:
       - basic
+
+  db:
+    image: postgres:16-alpine
+    container_name: greaterwms_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?DB_NAME is required}
+      POSTGRES_USER: ${DB_USER:?DB_USER is required}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    volumes:
+      - greaterwms_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - basic
+
+volumes:
+  greaterwms_postgres_data:
+  greaterwms_front_node_modules:
+

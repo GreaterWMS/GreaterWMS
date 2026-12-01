@@ -1,5 +1,6 @@
 #!/bin/bash
+set -e
+
 cd /GreaterWMS/templates
-yarn install --force
-quasar build
-quasar d
+
+exec yarn quasar dev
