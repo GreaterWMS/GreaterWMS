@@ -14,9 +14,20 @@
 
 ## 🎬 Open Source Version Feature Video
 
-Want to quickly understand what GreaterWMS can do? We've recorded a complete open-source feature demo, covering core workflows such as inbound, outbound, inventory management, and PDA scanning.
+Want to quickly understand what GreaterWMS can do? We've recorded a complete open-source feature demo, covering core workflows such as inbound and outbound workbenches, inventory management, PDA scanning, and permission management.
 
-👉 **[Watch the GreaterWMS Open Source Version Feature Video](https://www.bilibili.com/video/BV1r1Em6QE5v/?vd_source=e27ed0e4cbc69fce7cb662cddc3ceae1)**
+👉 **[Watch the GreaterWMS Open Source Version Feature Video](https://www.bilibili.com/video/BV19eSMzREdU/?vd_source=e27ed0e4cbc69fce7cb662cddc3ceae1)**
+
+#### 👉 Want to test it? Contact us on WeChat: ts-Wlm
+
+<p align="center">
+  <img src="static/img/readme/pc.jpg" alt="GreaterWMS Web Dashboard" width="42%" />
+  &nbsp;
+  <img src="static/img/readme/mobile.jpg" alt="GreaterWMS Mobile Dashboard" width="12%" />
+  &nbsp;
+  <img src="static/img/readme/tablet.jpg" alt="GreaterWMS H5 Dashboard" width="42%" />
+</p>
+<p align="center"><sub>Web · Mobile · H5</sub></p>
 
 ## 🔓 Why Choose GreaterWMS
 

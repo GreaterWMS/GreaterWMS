@@ -46,11 +46,8 @@ urlpatterns = [
     path('uploadfile/', include('uploadfile.urls')),
     path('api-auth/', include('rest_framework.urls', namespace='rest_framework')),
     re_path(r'^favicon\.ico$', views.favicon, name='favicon'),
-    re_path('^css/.*$', views.css, name='css'),
-    re_path('^js/.*$', views.js, name='js'),
-    re_path('^statics/.*$', views.statics, name='statics'),
-    re_path('^fonts/.*$', views.fonts, name='fonts'),
-    re_path(r'^robots.txt', views.robots, name='robots'),
+    re_path(r'^(?P<path>(?:css|js|statics|fonts)/.*)$', views.spa_static, name='spa-static'),
+    re_path(r'^robots\.txt$', static_serve, {'document_root': settings.BASE_DIR, 'path': 'robots.txt'}, name='robots'),
     re_path(r'^media/(?P<path>.*)$', static_serve, {'document_root': settings.MEDIA_ROOT}),
     re_path(r'^static/(?P<path>.*)$', return_static, name='static')
 ]

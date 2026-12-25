@@ -14,9 +14,20 @@
 
 ## 🎬 开源版本功能视频介绍
 
-想快速了解 GreaterWMS 能做什么？我们录制了完整的开源版本功能演示，涵盖入库、出库、库存管理、PDA 扫描等核心操作流程。
+想快速了解 GreaterWMS 能做什么？我们录制了完整的开源版本功能演示，涵盖入库、出库的工作台、库存管理、PDA 扫码、权限管理等核心操作流程。
 
-👉 **[点击观看 GreaterWMS 开源版本功能视频](https://www.bilibili.com/video/BV1r1Em6QE5v/?vd_source=e27ed0e4cbc69fce7cb662cddc3ceae1)**
+👉 **[点击观看 GreaterWMS 开源版本功能视频](https://www.bilibili.com/video/BV19eSMzREdU/?vd_source=e27ed0e4cbc69fce7cb662cddc3ceae1)**  
+
+#### 👉需要测试可以微信联系：ts-Wlm
+
+<p align="center">
+  <img src="static/img/readme/pc.jpg" alt="GreaterWMS 网页端工作台" width="42%" />
+  &nbsp;
+  <img src="static/img/readme/mobile.jpg" alt="GreaterWMS 移动端工作台" width="12%" />
+  &nbsp;
+  <img src="static/img/readme/tablet.jpg" alt="GreaterWMS H5端工作台" width="42%" />
+</p>
+<p align="center"><sub>网页端 · 移动端 · H5端</sub></p>
 
 ## 🔓 为什么选择 GreaterWMS
 
