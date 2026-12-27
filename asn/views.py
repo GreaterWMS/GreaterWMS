@@ -334,6 +334,7 @@ class AsnDetailViewSet(viewsets.ModelViewSet):
                 post_data_list = []
                 weight_list = []
                 volume_list = []
+                cost_list = []
                 for j in range(len(data['goods_code'])):
                     goods_detail = goods.objects.filter(openid=self.request.auth.openid,
                                                         goods_code=str(data['goods_code'][j]),
@@ -361,12 +362,15 @@ class AsnDetailViewSet(viewsets.ModelViewSet):
                                                goods_qty=int(data['goods_qty'][j]),
                                                goods_weight=goods_weight,
                                                goods_volume=goods_volume,
+                                               goods_cost=goods_cost,
                                                creater=str(staff_name))
                     post_data_list.append(post_data)
                     weight_list.append(goods_weight)
                     volume_list.append(goods_volume)
+                    cost_list.append(goods_cost)
                 total_weight = sumOfList(weight_list, len(weight_list))
                 total_volume = sumOfList(volume_list, len(volume_list))
+                total_cost = sumOfList(cost_list, len(cost_list))
                 supplier_city = supplier.objects.filter(openid=self.request.auth.openid,
                                                         supplier_name=str(data['supplier']),
                                                         is_delete=False).first().supplier_city
@@ -421,7 +425,7 @@ class AsnDetailViewSet(viewsets.ModelViewSet):
                                                       creater=str(staff_name))
                 AsnListModel.objects.filter(openid=self.request.auth.openid, asn_code=str(data['asn_code'])).update(
                     supplier=str(data['supplier']), total_weight=total_weight, total_volume=total_volume,
-                    transportation_fee=transportation_res)
+                    total_cost=total_cost, transportation_fee=transportation_res)
                 return Response({"detail": "success"}, status=200)
             else:
                 raise APIException({"detail": "Supplier does not exists"})
