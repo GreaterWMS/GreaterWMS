@@ -10,7 +10,7 @@ from rest_framework.filters import OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.response import Response
 from .filter import AsnListFilter, AsnDetailFilter
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, ValidationError
 from supplier.models import ListModel as supplier
 from warehouse.models import ListModel as warehouse
 from goods.models import ListModel as goods
@@ -21,6 +21,7 @@ from binset.models import ListModel as binset
 from scanner.models import ListModel as scanner
 from cyclecount.models import QTYRecorder as qtychangerecorder
 from cyclecount.models import CyclecountModeDayModel as cyclecount
+from django.db import transaction
 from django.db.models import Q
 from django.db.models import Sum
 from .serializers import FileListRenderSerializer, FileDetailRenderSerializer
@@ -298,135 +299,150 @@ class AsnDetailViewSet(viewsets.ModelViewSet):
         else:
             raise APIException({"detail": "ASN Code does not exists"})
 
-    def update(self, request, *args, **kwargs):
-        data = self.request.data
-        if AsnListModel.objects.filter(openid=self.request.auth.openid, asn_code=str(data['asn_code']),
-                                       asn_status=1, is_delete=False).exists():
-            if supplier.objects.filter(openid=self.request.auth.openid, supplier_name=str(data['supplier']),
-                                       is_delete=False).exists():
-                staff_name = staff.objects.filter(openid=self.request.auth.openid,
-                                                  id=self.request.META.get('HTTP_OPERATOR')).first().staff_name
-                for i in range(len(data['goods_code'])):
-                    check_data = {
-                        'openid': self.request.auth.openid,
-                        'asn_code': str(data['asn_code']),
-                        'supplier': str(data['supplier']),
-                        'goods_code': str(data['goods_code'][i]),
-                        'goods_qty': int(data['goods_qty'][i]),
-                        'creater': str(staff_name)
-                    }
-                    serializer = self.get_serializer(data=check_data)
-                    serializer.is_valid(raise_exception=True)
-                asn_detail_list = AsnDetailModel.objects.filter(openid=self.request.auth.openid,
-                                                                asn_code=str(data['asn_code']), is_delete=False)
-                for v in range(len(asn_detail_list)):
-                    goods_qty_change = stocklist.objects.filter(openid=self.request.auth.openid,
-                                                                goods_code=str(asn_detail_list[v].goods_code)).first()
-                    goods_qty_change.goods_qty = goods_qty_change.goods_qty - asn_detail_list[v].goods_qty
-                    if goods_qty_change.goods_qty < 0:
-                        goods_qty_change.goods_qty = 0
-                    goods_qty_change.asn_stock = goods_qty_change.asn_stock - asn_detail_list[v].goods_qty
-                    if goods_qty_change.asn_stock < 0:
-                        goods_qty_change.asn_stock = 0
-                    goods_qty_change.save()
-                    asn_detail_list[v].is_delete = True
-                    asn_detail_list[v].save()
-                post_data_list = []
-                weight_list = []
-                volume_list = []
-                for j in range(len(data['goods_code'])):
-                    goods_detail = goods.objects.filter(openid=self.request.auth.openid,
-                                                        goods_code=str(data['goods_code'][j]),
-                                                        is_delete=False).first()
-                    goods_weight = round(goods_detail.goods_weight * int(data['goods_qty'][j]) / 1000, 4)
-                    goods_volume = round(goods_detail.unit_volume * int(data['goods_qty'][j]), 4)
-                    goods_cost = round(goods_detail.goods_cost * int(data['goods_qty'][j]), 2)
-                    if stocklist.objects.filter(openid=self.request.auth.openid, goods_code=str(data['goods_code'][j])).exists():
-                        goods_qty_change = stocklist.objects.filter(openid=self.request.auth.openid,
-                                                 goods_code=str(data['goods_code'][j])).first()
-                        goods_qty_change.goods_qty = goods_qty_change.goods_qty + int(data['goods_qty'][j])
-                        goods_qty_change.asn_stock = goods_qty_change.asn_stock + int(data['goods_qty'][j])
-                        goods_qty_change.save()
-                    else:
-                        stocklist.objects.create(openid=self.request.auth.openid,
-                                                 goods_code=str(data['goods_code'][j]),
-                                                 goods_desc=goods_detail.goods_desc,
-                                                 goods_qty=int(data['goods_qty'][j]),
-                                                 asn_stock=int(data['goods_qty'][j]))
-                    post_data = AsnDetailModel(openid=self.request.auth.openid,
-                                               asn_code=str(data['asn_code']),
-                                               supplier=str(data['supplier']),
-                                               goods_code=str(data['goods_code'][j]),
-                                               goods_desc=str(goods_detail.goods_desc),
-                                               goods_qty=int(data['goods_qty'][j]),
-                                               goods_weight=goods_weight,
-                                               goods_volume=goods_volume,
-                                               creater=str(staff_name))
-                    post_data_list.append(post_data)
-                    weight_list.append(goods_weight)
-                    volume_list.append(goods_volume)
-                total_weight = sumOfList(weight_list, len(weight_list))
-                total_volume = sumOfList(volume_list, len(volume_list))
-                supplier_city = supplier.objects.filter(openid=self.request.auth.openid,
-                                                        supplier_name=str(data['supplier']),
-                                                        is_delete=False).first().supplier_city
-                warehouse_city = warehouse.objects.filter(openid=self.request.auth.openid).first().warehouse_city
-                transportation_fee = transportation.objects.filter(
-                    Q(openid=self.request.auth.openid, send_city__icontains=supplier_city,
-                      receiver_city__icontains=warehouse_city,
-                      is_delete=False) | Q(openid='init_data', send_city__icontains=supplier_city,
-                                           receiver_city__icontains=warehouse_city,
-                                           is_delete=False))
-                transportation_res = {
-                    "detail": []
-                }
-                if len(transportation_fee) >= 1:
-                    transportation_list = []
-                    for k in range(len(transportation_fee)):
-                        transportation_cost = transportation_calculate(total_weight,
-                                                                       total_volume,
-                                                                       transportation_fee[k].weight_fee,
-                                                                       transportation_fee[k].volume_fee,
-                                                                       transportation_fee[k].min_payment)
-                        transportation_detail = {
-                            "transportation_supplier": transportation_fee[k].transportation_supplier,
-                            "transportation_cost": transportation_cost
-                        }
-                        transportation_list.append(transportation_detail)
-                    transportation_res['detail'] = transportation_list
-                AsnDetailModel.objects.bulk_create(post_data_list, batch_size=100)
-                check_data = AsnDetailModel.objects.filter(openid=self.request.auth.openid, asn_code=data['asn_code'], is_delete=False)
-                for k in range(len(check_data)):
-                    res_check_data = check_data.filter(goods_code=check_data[k].goods_code)
-                    if res_check_data.count() > 1:
-                        combine_qty = []
-                        conbine_weight = []
-                        conbine_volume = []
-                        conbine_cost = []
-                        for z in range(len(res_check_data)):
-                            combine_qty.append(res_check_data[z].goods_qty)
-                            conbine_weight.append(res_check_data[z].goods_weight)
-                            conbine_volume.append(res_check_data[z].goods_volume)
-                            conbine_cost.append(res_check_data[z].goods_cost)
-                            res_check_data[z].delete()
-                        AsnDetailModel.objects.create(openid=self.request.auth.openid,
-                                                      asn_code=str(data['asn_code']),
-                                                      supplier=str(data['supplier']),
-                                                      goods_code=str(check_data[k].goods_code),
-                                                      goods_desc=str(check_data[k].goods_desc),
-                                                      goods_qty=sumOfList(combine_qty, len(combine_qty)),
-                                                      goods_weight=sumOfList(conbine_weight, len(conbine_weight)),
-                                                      goods_volume=sumOfList(conbine_volume, len(conbine_volume)),
-                                                      goods_cost=sumOfList(conbine_cost, len(conbine_cost)),
-                                                      creater=str(staff_name))
-                AsnListModel.objects.filter(openid=self.request.auth.openid, asn_code=str(data['asn_code'])).update(
-                    supplier=str(data['supplier']), total_weight=total_weight, total_volume=total_volume,
-                    transportation_fee=transportation_res)
-                return Response({"detail": "success"}, status=200)
+    @staticmethod
+    def _lock_by_code(queryset, codes):
+        # Match the models' newest-row-first lookup and lock in a consistent order.
+        rows = {}
+        codes = sorted(codes)
+        locked = queryset.select_for_update()
+        for start in range(0, len(codes), 500):
+            batch = codes[start:start + 500]
+            for row in locked.filter(goods_code__in=batch).order_by('goods_code', '-id'):
+                rows.setdefault(row.goods_code, row)
+
+            # A case-insensitive collation may match a different spelling. Only
+            # resolve aliases if the DB actually matched an unmapped code.
+            missing = set(batch).difference(rows)
+            if missing and locked.filter(goods_code__in=missing).exists():
+                for code in sorted(missing):
+                    match = locked.filter(goods_code=code).first()
+                    if match is not None:
+                        rows[code] = rows[match.goods_code]
+        return rows
+
+    def _replace_details(self, header, supplier_name, staff_name, items):
+        tenant = header.openid
+        previous = AsnDetailModel.objects.filter(
+            openid=tenant, asn_code=header.asn_code, is_delete=False
+        )
+        old_lines = list(previous.values_list('pk', 'goods_code', 'goods_qty'))
+        codes = {code for code, qty in items}
+        # Lock the goods even when there is no inventory row yet. Two edits of
+        # different ASNs can introduce the same SKU for the first time.
+        products = self._lock_by_code(
+            goods.objects.filter(openid=tenant, is_delete=False), codes
+        )
+        if not codes.issubset(products):
+            raise ValidationError({"detail": "Goods do not exist"})
+        codes = {product.goods_code for product in products.values()}
+        inventory = self._lock_by_code(
+            stocklist.objects.filter(openid=tenant), codes.union(line[1] for line in old_lines)
+        )
+        old_ids = []
+        for pk, code, qty in old_lines:
+            old_ids.append(pk)
+            row = inventory.get(code)
+            if row is None:
+                raise APIException({"detail": "Stock record missing"})
+            row.goods_qty = max(0, row.goods_qty - qty)
+            row.asn_stock = max(0, row.asn_stock - qty)
+
+        grouped = {}
+        total_weight = total_volume = total_cost = 0
+        for code, qty in items:
+            product = products[code]
+            code = product.goods_code
+            if code not in inventory:
+                inventory[code] = stocklist(
+                    openid=tenant, goods_code=code, goods_desc=product.goods_desc
+                )
+            inventory[code].goods_qty += qty
+            inventory[code].asn_stock += qty
+
+            if code not in grouped:
+                grouped[code] = AsnDetailModel(
+                    openid=tenant, asn_code=header.asn_code, supplier=supplier_name,
+                    goods_code=code, goods_desc=product.goods_desc, creater=staff_name
+                )
+            # Round per input line before merging duplicate SKUs, as on creation.
+            weight = round(product.goods_weight * qty / 1000, 4)
+            volume = round(product.unit_volume * qty, 4)
+            cost = round(product.goods_cost * qty, 2)
+            detail = grouped[code]
+            detail.goods_qty += qty
+            detail.goods_weight += weight
+            detail.goods_volume += volume
+            detail.goods_cost += cost
+            total_weight += weight
+            total_volume += volume
+            total_cost += cost
+
+        now = timezone.now()
+        existing = {}
+        new_rows = []
+        for row in inventory.values():
+            if row.pk is None:
+                new_rows.append(row)
             else:
-                raise APIException({"detail": "Supplier does not exists"})
-        else:
+                row.update_time = now
+                existing[row.pk] = row
+        stocklist.objects.bulk_update(
+            list(existing.values()), ['goods_qty', 'asn_stock', 'update_time'], batch_size=100
+        )
+        stocklist.objects.bulk_create(new_rows, batch_size=100)
+        for start in range(0, len(old_ids), 500):
+            previous.filter(pk__in=old_ids[start:start + 500]).update(
+                is_delete=True, update_time=now
+            )
+        AsnDetailModel.objects.bulk_create(list(grouped.values()), batch_size=100)
+        return total_weight, total_volume, total_cost
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        data = request.data
+        tenant = request.auth.openid
+        header = AsnListModel.objects.select_for_update().filter(
+            openid=tenant, asn_code=str(data['asn_code']), asn_status=1, is_delete=False
+        ).first()
+        if header is None:
             raise APIException({"detail": "This ASN Status Is Not 1"})
+        supplier_name = str(data['supplier'])
+        vendor = supplier.objects.filter(
+            openid=tenant, supplier_name=supplier_name, is_delete=False
+        ).first()
+        if vendor is None:
+            raise APIException({"detail": "Supplier does not exists"})
+        staff_name = staff.objects.filter(
+            openid=tenant, id=request.META.get('HTTP_OPERATOR')
+        ).first().staff_name
+        if len(data['goods_code']) != len(data['goods_qty']):
+            raise ValidationError({"detail": "Each goods code needs a quantity"})
+        items = []
+        for code, qty in zip(data['goods_code'], data['goods_qty']):
+            serializer = self.get_serializer(data={
+                'asn_code': header.asn_code, 'supplier': supplier_name,
+                'goods_code': str(code), 'goods_qty': qty, 'creater': staff_name
+            })
+            serializer.is_valid(raise_exception=True)
+            items.append((str(code), serializer.validated_data['goods_qty']))
+
+        weight, volume, cost = self._replace_details(header, supplier_name, staff_name, items)
+        warehouse_city = warehouse.objects.filter(openid=tenant).first().warehouse_city
+        fees = transportation.objects.filter(
+            openid__in=[tenant, 'init_data'], send_city__icontains=vendor.supplier_city,
+            receiver_city__icontains=warehouse_city, is_delete=False
+        )
+        freight = [{
+            "transportation_supplier": fee.transportation_supplier,
+            "transportation_cost": transportation_calculate(
+                weight, volume, fee.weight_fee, fee.volume_fee, fee.min_payment
+            ),
+        } for fee in fees]
+        AsnListModel.objects.filter(pk=header.pk).update(
+            supplier=supplier_name, total_weight=weight, total_volume=volume,
+            total_cost=cost, transportation_fee={"detail": freight}
+        )
+        return Response({"detail": "success"}, status=200)
 
 class AsnViewPrintViewSet(viewsets.ModelViewSet):
     """
